@@ -1,5 +1,7 @@
 /* ============================================================================
    Perfil — 100% Supabase (S.profile + NC_REPOSITORY)
+   Mídia (foto/banner): ver profile-media.js (somente local nesta etapa).
+   Carregar profile-media.js ANTES deste arquivo.
    ============================================================================ */
 
 /* ---------- Helpers de apresentação ---------- */
@@ -30,14 +32,22 @@ function perfil() {
     return empty('Faça login para ver seu perfil.');
   }
 
+  const PM      = window.ProfileMedia;
   const p       = S.profile;
   const name    = (p.full_name || 'Estudante').trim();
   const initial = (name[0] || 'E').toUpperCase();
   const handle  = slugFromName(name);
   const bio     = p.bio || '';
-  const avatar  = p.avatar_url || '';
   const roleLabel = roleLabelFromRole(p.role);
   const posts   = S._profilePosts;
+
+  /* capa e avatar: usam avatar_url / banner_url (futuro) ou a seleção local */
+  const coverHtml = PM
+    ? PM.coverHtml()
+    : `<div class="tt-cover" role="img" aria-label="Banner NEWCLASS"></div>`;
+  const avatarHtml = PM
+    ? PM.avatarHtml(initial)
+    : `<div class="tt-avatar">${escapeHtml(initial)}</div>`;
 
   /* dispara carregamento assíncrono (uma vez) */
   if (posts === undefined && !S._profileLoading) {
@@ -46,10 +56,10 @@ function perfil() {
   }
 
   return `<div class="tt-profile">
-    <div class="tt-cover" aria-label="Banner NEWCLASS"></div>
+    ${coverHtml}
     <div class="tt-head">
       <div class="tt-identity">
-        <div class="tt-avatar" ${avatar ? `style="background-image:url('${avatar.replace(/'/g, "\\'")}');background-size:cover;background-position:center;color:transparent"` : ''}>${avatar ? '' : initial}</div>
+        ${avatarHtml}
         <div class="tt-actions">
           <span class="btn gh tt-edit" onclick="edit()">Editar perfil</span>
           <span class="btn gh" onclick="toast('Compartilhamento interno disponível')">↗ Compartilhar</span>
@@ -216,15 +226,28 @@ async function publishProfile(kind) {
 /* ---------- Editar perfil ---------- */
 
 function edit() {
-  const p = S.profile || {};
+  const p  = S.profile || {};
+  const PM = window.ProfileMedia;
+
+  if (PM) PM.begin();   // descarta rascunho anterior e abre um novo (avatar e banner independentes)
+
   modal(`<h3>Editar perfil</h3>
-    <label class="l">Nome completo</label>
-    <input class="fi" id="en" maxlength="200" value="${escapeAttr(p.full_name || '')}">
-    <label class="l">Biografia</label>
-    <textarea class="fi" id="eb" rows="3" maxlength="500">${escapeHtml(p.bio || '')}</textarea>
-    <p class="sub" style="font-size:11px">Foto e capa passam por moderação antes de aparecer.</p>
+    <div class="pm-modal-body">
+      ${PM ? PM.areaBlock('avatar') : ''}
+      ${PM ? PM.areaBlock('banner') : ''}
+      <label class="l">Nome completo</label>
+      <input class="fi" id="en" maxlength="200" value="${escapeAttr(p.full_name || '')}">
+      <label class="l">Biografia</label>
+      <textarea class="fi" id="eb" rows="3" maxlength="500">${escapeHtml(p.bio || '')}</textarea>
+      <p class="sub" style="font-size:11px">Foto e banner são pré-visualizações temporárias nesta etapa: ainda não são salvos na sua conta.</p>
+    </div>
     <span class="btn" onclick="saveP()">Salvar</span>
-    <span class="btn gh" onclick="cm()">Cancelar</span>`);
+    <span class="btn gh" onclick="cancelEdit()">Cancelar</span>`);
+}
+
+function cancelEdit() {
+  if (window.ProfileMedia) ProfileMedia.discard();   // revoga URLs temporárias não confirmadas
+  cm();
 }
 
 async function saveP() {
@@ -240,11 +263,13 @@ async function saveP() {
   }
 
   try {
+    /* Apenas nome e bio vão ao backend. Foto/banner NÃO são enviados nesta etapa. */
     const updated = await NEWCLASS_AUTH.updateMyProfile({
       full_name: newName,
       bio: newBio,
     });
     S.profile = updated;
+    if (window.ProfileMedia) ProfileMedia.commit();   // aplica foto/banner localmente (temporário)
     cm();
     toast('Perfil atualizado ✅');
     draw();
