@@ -1,59 +1,69 @@
 /* =========================================================
-   Shared pieces — 100% Supabase (via `D`)
-   ---------------------------------------------------------
-   CONTRATO DE DADOS (todas as chaves opcionais):
+ * NEWCLASS — UI compartilhada (100% Supabase via `D`)
+ * ---------------------------------------------------------
+ * CONTRATO DE DADOS (todas as chaves opcionais):
+ *
+ * Identidade
+ *   D.me              { nick, name, role, turma, bio, verified,
+ *                       connections, avatarUrl, bannerUrl, achievements[], pv }
+ *   D.posts           [{ id, u, tx, videoUrl, l, lk, cm[] }]
+ *   D.groups          [ , , , ativo ]
+ *   D.dm              { [nick]: [[from, text, isMine], ...] }
+ *
+ * Atividades
+ *   D.acts            [{ id, t, s, ty, d, due, pts, cl[], p[] }]
+ *   D.subs            [{ id, a, n, tx, st, g, fb, c, h[] }]
+ *                     st ∈ 'pendente' | 'entregue' | 'corrigida'
+ *   D.hist            [[aluno, nota, data], ...]
+ *
+ * Connect
+ *   D.msgs            [[name, text, isMine], ...]
+ *   D.q               [{ id, n, tx, r }]          r falsy ⇒ pendente
+ *   D.rooms           [{ id, name }]
+ *   D.plantao         { teacher, open, nextAt, slots: [{ day, start, end }] }
+ *
+ * Agenda
+ *   D.events          [{ date:'YYYY-MM-DD', title, color, type }]
+ *   D.calendar        { days[], hours[] }          opcional
+ *
+ * Biblioteca
+ *   D.materials       [{ title, subject, kind:'PDF'|'Vídeo'|'Slides'|'Link', url, opens }]
+ *   D.subjects        [ 'Matemática', ... ]
+ *
+ * Progresso
+ *   D.chart           { labels[], values[] }
+ *   D.goals           [{ label, pct }]
+ *   D.bySubject       [{ subject, pct, grade }]
+ *
+ * Analytics / institucional / admin
+ *   D.schedule        [{ time, title }]            "Meu dia"
+ *   D.stats           { ... }                      dashboards
+ *   D.usage           [{ day, pct }]
+ *   D.difficulties    [{ topic, detail, pct }]
+ *   D.participation   [{ turma, pct }]
+ *   D.turmas          [{ name, period, coordinator, students, participation }]
+ *   D.tickets         [{ title, origin, status, tone }]
+ *   D.settings        [{ label, value, active }]
+ *   D.ins             [[nome, plano, status, alunos]]
+ *   D.stu             [[nome, turma]]
+ *   D.tea             [[nome, disciplina, turmas]]
+ *
+ * C                 [[nome, código, cor, professor, ...]]  (salas, externo)
+ * CC                { status: classeCss }                 (cores, externo)
+ *
+ * Dependências externas (definidas em outros arquivos):
+ *   Globais  : S, D, C, CC, R, $
+ *   Helpers  : stt, chip, stat, empty, sub, mine, tabs,
+ *              modal, cm, toast, go, draw
+ *   Views    : idv, perfil, entrada, resp, audit
+ *   Handlers : ask, dup, prev, pub, tot, ret, stud, inst, newI
+ * ========================================================= */
 
-   Identidade
-   D.me              { nick, name, role, turma, bio, verified,
-                       connections, avatarUrl, bannerUrl, achievements[], pv }
-   D.posts           [{ id, u, tx, videoUrl, l, lk, cm[] }]
-   D.groups          [ , , , ativo ]
-   D.dm              { [nick]: [[from, text, isMine], ...] }
+/* =========================================================
+ * Utilitários
+ * ========================================================= */
 
-   Atividades
-   D.acts            [{ id, t, s, ty, d, due, pts, cl[], p[] }]
-   D.subs            [{ id, a, n, tx, st, g, fb, c, h[] }]
-                     st ∈ 'pendente'|'entregue'|'corrigida'
-   D.hist            [[aluno, nota, data], ...]
-
-   Connect
-   D.msgs            [[name, text, isMine], ...]
-   D.q               [{ id, n, tx, r }]           r falsy ⇒ pendente
-   D.rooms           [{ id, name }]
-   D.plantao         { teacher, open, nextAt, slots: [{ day, start, end }] }
-
-   Agenda
-   D.events          [{ date:'YYYY-MM-DD', title, color, type }]
-   D.calendar        { days[], hours[] }          opcional
-
-   Biblioteca
-   D.materials       [{ title, subject, kind:'PDF'|'Vídeo'|'Slides'|'Link', url, opens }]
-   D.subjects        [ 'Matemática', ... ]
-
-   Progresso
-   D.chart           { labels[], values[] }
-   D.goals           [{ label, pct }]
-   D.bySubject       [{ subject, pct, grade }]
-
-   Analytics / institucional / admin
-   D.schedule        [{ time, title }]            "Meu dia"
-   D.stats           { ... }                      dashboards
-   D.usage           [{ day, pct }]
-   D.difficulties    [{ topic, detail, pct }]
-   D.participation   [{ turma, pct }]
-   D.turmas          [{ name, period, coordinator, students, participation }]
-   D.tickets         [{ title, origin, status, tone }]
-   D.settings        [{ label, value, active }]
-   D.ins             [ [nome, plano, status, alunos] ]
-   D.stu             [ [nome, turma] ]
-   D.tea             [ [nome, disciplina, turmas] ]
-
-   C                 [ [nome, código, cor, professor, ...] ]  (salas, módulo externo)
-   CC                { status: classeCss }                    (cores de status, externo)
-   ========================================================= */
-
-/* ---------- Utilidades (sem mock) ---------- */
-const actRow = a => {
+const actRow = (a) => {
   const s = stt(a);
   return `<div class="row click" onclick="go('atvd',${a.id})">
     <div class="gr"><b>${a.t}</b><small>${a.s} · entrega ${a.due} · ${a.pts} pts</small></div>
@@ -61,55 +71,67 @@ const actRow = a => {
   </div>`;
 };
 
-/* ---------- Agenda (só D.events / D.calendar) ---------- */
-const agenda = () => {
-  const cal      = D.calendar || {};
-  const days     = cal.days  || ['Dia 1','Dia 2','Dia 3','Dia 4','Dia 5'];
-  const hours    = cal.hours || ['08h','09h','10h','14h','15h'];
-  const events   = D.events  || [];
+/* =========================================================
+ * Agenda  (D.events / D.calendar)
+ * ========================================================= */
 
+const agenda = () => {
+  const cal    = D.calendar || {};
+  const days   = cal.days  || ['Dia 1', 'Dia 2', 'Dia 3', 'Dia 4', 'Dia 5'];
+  const hours  = cal.hours || ['08h', '09h', '10h', '14h', '15h'];
+  const events = D.events  || [];
+
+  /* Barra de ações */
   const bar = `<div style="display:flex;gap:8px;margin-bottom:12px">
-    ${['Dia','Semana','Mês'].map(x =>
-      `<span class="btn sm ${S.cal===x?'':'gh'}" onclick="S.cal='${x}';draw()">${x}</span>`
+    ${['Dia', 'Semana', 'Mês'].map(x =>
+      `<span class="btn sm ${S.cal === x ? '' : 'gh'}" onclick="S.cal='${x}';draw()">${x}</span>`
     ).join('')}
     <span class="btn sm lm" onclick="toast('Lembrete criado 🔔')">+ Lembrete</span>
   </div>`;
 
-  // Conflito calculado do banco (não hardcoded)
+  /* Alerta derivado dos dados (não hardcoded) */
   const upcoming = events.filter(e => e.type === 'entrega');
   const al = upcoming.length > 2
     ? `<div class="alert">⚠️ ${upcoming.length} entregas nos próximos dias. Considere redistribuir prazos.</div>`
     : '';
 
+  /* --- Visão: Mês --- */
   if (S.cal === 'Mês') {
     const byDay = {};
     events.forEach(e => {
       const d = Number((e.date || '').slice(8, 10));
       if (d) (byDay[d] = byDay[d] || []).push(e);
     });
+
     const cells = Array.from({ length: 30 }, (_, i) => {
-      const list = byDay[i + 1] || [];
+      const list  = byDay[i + 1] || [];
       const first = list[0];
       return `<div onclick="toast('${list.map(e => e.title).join(' · ') || 'Sem eventos'}')">
         <b>${i + 1}</b>
-        ${first ? `<div class="ev" style="background:${first.color || '#eeecff'};border:0;min-height:0;padding:3px 5px">${first.title}</div>` : ''}
+        ${first
+          ? `<div class="ev" style="background:${first.color || '#eeecff'};border:0;min-height:0;padding:3px 5px">${first.title}</div>`
+          : ''}
       </div>`;
     }).join('');
+
     return bar + al + `<div class="card scroll"><div class="mon">
-      ${['D','S','T','Q','Q','S','S'].map(x => `<div class="hd">${x}</div>`).join('')}
+      ${['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(x => `<div class="hd">${x}</div>`).join('')}
       ${cells}
     </div></div>`;
   }
 
+  /* --- Visão: Dia / Semana --- */
   const cols = S.cal === 'Dia' ? [0] : [0, 1, 2, 3, 4];
   const grid = cols.map(i => `<div class="d">${days[i] || ''}</div>`).join('');
+
   const rows = hours.map((h, r) => {
     const cells = cols.map(c => {
-      const idx = c;
-      const dayEvents = events.filter(e => e.slot && e.slot.col === idx && e.slot.row === r);
-      const content = dayEvents.map(e =>
-        `<div class="ev" style="background:${e.color || '#eeecff'}">${e.title}</div>`
-      ).join('');
+      const dayEvents = events.filter(e =>
+        e.slot && e.slot.col === c && e.slot.row === r
+      );
+      const content = dayEvents
+        .map(e => `<div class="ev" style="background:${e.color || '#eeecff'}">${e.title}</div>`)
+        .join('');
       return `<div class="cell">${content}</div>`;
     }).join('');
     return `<div class="t">${h}</div>${cells}`;
@@ -124,16 +146,21 @@ const agenda = () => {
   return bar + al + body;
 };
 
-/* ---------- Biblioteca (só D.materials / D.subjects) ---------- */
+/* =========================================================
+ * Biblioteca  (D.materials / D.subjects)
+ * ========================================================= */
+
 const lib = () => {
-  const all = D.materials || [];
+  const all  = D.materials || [];
   const cats = ['Todas', ...(D.subjects || [])];
   const term = (S.lib || '').toLowerCase();
+
   const list = all.filter(x =>
     (S.cat === 'Todas' || x.subject === S.cat) &&
     (x.title + x.subject).toLowerCase().includes(term)
   );
-  const icon = { PDF:'📄', 'Vídeo':'🎬', Slides:'📊', Link:'🔗' };
+
+  const icon = { PDF: '📄', 'Vídeo': '🎬', Slides: '📊', Link: '🔗' };
 
   return `<div class="card">
     <h3>Materiais
@@ -142,51 +169,60 @@ const lib = () => {
         oninput="S.lib=this.value;draw()">
     </h3>
     <div class="chk" style="margin-bottom:12px">
-      ${cats.map(c => `<span class="btn sm ${S.cat===c?'':'gh'}" onclick="S.cat='${c}';draw()">${c}</span>`).join('')}
+      ${cats.map(c =>
+        `<span class="btn sm ${S.cat === c ? '' : 'gh'}" onclick="S.cat='${c}';draw()">${c}</span>`
+      ).join('')}
     </div>
     ${list.length
       ? list.map(x => `<div class="row">
           <div>${icon[x.kind] || '📄'}</div>
           <div class="gr">${x.title}<small>${x.subject} · ${x.kind}${x.opens ? ' · aberto há ' + x.opens + ' dia(s)' : ''}</small></div>
-          <span class="btn sm gh" onclick="S.fav['${x.title}']=!S.fav['${x.title}'];draw()">${S.fav[x.title]?'⭐':'☆'}</span>
+          <span class="btn sm gh" onclick="S.fav['${x.title}']=!S.fav['${x.title}'];draw()">${S.fav[x.title] ? '⭐' : '☆'}</span>
           <span class="btn sm" onclick="toast('Abrindo material…')">Abrir</span>
         </div>`).join('')
       : empty('Nenhum material encontrado.')}
   </div>`;
 };
 
-/* ---------- Connect (só D.rooms / D.plantao / D.me) ---------- */
+/* =========================================================
+ * Connect  (D.rooms / D.plantao / D.me / D.msgs / D.q)
+ * ========================================================= */
+
 const connect = () => {
-  const t      = S.role === 'teacher';
-  const rooms  = D.rooms    || [];
-  const plant  = D.plantao  || { open:false, teacher:'', slots:[], nextAt:'' };
-  const mine   = (D.q || []).filter(q => !q.r);
-  const meName = (D.me && D.me.name) || 'Usuário';
-  const role   = (D.me && D.me.role) || '';
+  const t     = S.role === 'teacher';
+  const rooms = D.rooms   || [];
+  const plant = D.plantao || { open: false, teacher: '', slots: [], nextAt: '' };
+  const mine  = (D.q || []).filter(q => !q.r);
 
   const plantLine = plant.open
     ? `🟢 ${plant.teacher} disponível · plantão aberto${plant.slots[0] ? ' até ' + plant.slots[0].end : ''}`
     : `🟡 ${plant.teacher} fora do plantão${plant.nextAt ? ' · próximo: ' + plant.nextAt : ''}. Perguntas entram na fila.`;
 
-  const slotLines = (plant.slots || []).map(s => `${s.day} ${s.start}–${s.end}`).join('<br>') || '—';
+  const slotLines = (plant.slots || [])
+    .map(s => `${s.day} ${s.start}–${s.end}`)
+    .join('<br>') || '—';
 
-  const channels = rooms.map(r =>
-    `<div class="${r.id===S.room?'on':''}" onclick="S.room='${r.id}';draw()"># ${r.name}</div>`
-  ).join('');
+  const channels = rooms
+    .map(r => `<div class="${r.id === S.room ? 'on' : ''}" onclick="S.room='${r.id}';draw()"># ${r.name}</div>`)
+    .join('');
 
-  const messages = (D.msgs || []).map(m =>
-    `<div class="m ${m[2]?'me':''}"><small>${m[0]} <a href="#" style="color:inherit"
-      onclick="toast('Denúncia enviada à moderação');return false">⋯ denunciar</a></small>${m[1]}</div>`
-  ).join('');
+  const messages = (D.msgs || [])
+    .map(m => `<div class="m ${m[2] ? 'me' : ''}">
+      <small>${m[0]} <a href="#" style="color:inherit"
+        onclick="toast('Denúncia enviada à moderação');return false">⋯ denunciar</a></small>${m[1]}
+    </div>`)
+    .join('');
 
   const queueMsg = (!t && mine.length)
-    ? `<div class="m me" style="opacity:.8"><small>Na fila · posição ${mine.length}</small>${mine[mine.length-1].tx}</div>`
+    ? `<div class="m me" style="opacity:.8"><small>Na fila · posição ${mine.length}</small>${mine[mine.length - 1].tx}</div>`
     : '';
 
   return `<div class="card" style="padding:0;overflow:hidden">
-    <div class="plant ${plant.open?'open':'closed'}">
+    <div class="plant ${plant.open ? 'open' : 'closed'}">
       <span>${plantLine}</span>
-      ${t ? `<span class="btn sm gh" onclick="S.open=!S.open;toast(S.open?'Plantão aberto':'Plantão fechado');draw()">${S.open?'Fechar':'Abrir'} plantão</span>` : ''}
+      ${t
+        ? `<span class="btn sm gh" onclick="S.open=!S.open;toast(S.open?'Plantão aberto':'Plantão fechado');draw()">${S.open ? 'Fechar' : 'Abrir'} plantão</span>`
+        : ''}
     </div>
     <div class="chat">
       <div class="ch">
@@ -199,30 +235,38 @@ const connect = () => {
       <div>
         <div class="ml" id="ml">${messages}${queueMsg}</div>
         <div class="inp">
-          <input id="mi" placeholder="${plant.open||t?'Escreva em #'+S.room:'Plantão fechado: sua pergunta irá para a fila'}"
+          <input id="mi" placeholder="${plant.open || t ? 'Escreva em #' + S.room : 'Plantão fechado: sua pergunta irá para a fila'}"
             onkeydown="if(event.key=='Enter')send()">
           <span class="btn" onclick="send()">Enviar</span>
         </div>
       </div>
     </div>
   </div>
-  ${t ? `<div class="card" style="margin-top:14px">
-      <h3>Fila de dúvidas ${chip(mine.length?'wn':'ok', mine.length+' aberta(s)')}</h3>
-      ${mine.length
-        ? mine.map(q => `<div class="row">
-            <div class="av">${q.n[0]}</div>
-            <div class="gr"><b>${q.n}</b><small>${q.tx}</small></div>
-            <span class="btn sm" onclick="${S.open?`ans(${q.id})`:`toast('Abra o plantão para responder')`}">Responder</span>
-          </div>`).join('')
-        : empty('Fila vazia. Bom trabalho!')}
-    </div>` : ''}`;
+  ${t
+    ? `<div class="card" style="margin-top:14px">
+        <h3>Fila de dúvidas ${chip(mine.length ? 'wn' : 'ok', mine.length + ' aberta(s)')}</h3>
+        ${mine.length
+          ? mine.map(q => `<div class="row">
+              <div class="av">${q.n[0]}</div>
+              <div class="gr"><b>${q.n}</b><small>${q.tx}</small></div>
+              <span class="btn sm" onclick="${S.open ? `ans(${q.id})` : `toast('Abra o plantão para responder')`}">Responder</span>
+            </div>`).join('')
+          : empty('Fila vazia. Bom trabalho!')}
+      </div>`
+    : ''}`;
 };
 
-function send(){
+/* =========================================================
+ * Interações do Connect
+ * ========================================================= */
+
+function send() {
   const i = $('#mi');
   if (!i || !i.value.trim()) return toast('Digite uma mensagem');
-  const me = D.me || {};
+
+  const me   = D.me || {};
   const name = me.name || me.nick || 'Usuário';
+
   if (S.role === 'student' && !S.open) {
     D.q = D.q || [];
     D.q.push({ id: Date.now(), n: name, tx: i.value, r: 0 });
@@ -235,9 +279,10 @@ function send(){
   draw();
 }
 
-function ans(id){
+function ans(id) {
   const q = (D.q || []).find(x => x.id == id);
   if (!q) return toast('Pergunta não encontrada');
+
   modal(`<h3>Responder pergunta</h3>
     <p class="sub">${q.tx}</p>
     <textarea class="fi" id="ar" rows="4" placeholder="Sua resposta…"></textarea><br><br>
@@ -245,46 +290,86 @@ function ans(id){
     <span class="btn gh" onclick="cm()">Cancelar</span>`);
 }
 
-function doans(id){
+function doans(id) {
   const v = $('#ar').value.trim();
   if (!v) return toast('Escreva a resposta');
+
   const q = (D.q || []).find(x => x.id == id);
   if (!q) return;
+
   q.r = v;
+
   const me = D.me || {};
   D.msgs = D.msgs || [];
   D.msgs.push([q.n, q.tx, 0], [me.name || me.nick || 'Professor', v, 1]);
+
   cm();
   toast('Resposta enviada ao estudante ✅');
   draw();
 }
 
-/* ---------- Timer Pomodoro (sem mock) ---------- */
-let tt = null, sec = 1500;
-function fm(){
+/* =========================================================
+ * Pomodoro
+ * ========================================================= */
+
+let tt  = null;
+let sec = 1500;
+
+function fm() {
   const e = $('#tm');
-  if (e) e.textContent = String(Math.floor(sec/60)).padStart(2,'0') + ':' + String(sec%60).padStart(2,'0');
+  if (!e) return;
+  e.textContent =
+    String(Math.floor(sec / 60)).padStart(2, '0') + ':' +
+    String(sec % 60).padStart(2, '0');
 }
-function tmr(m, r){
+
+function tmr(m, r) {
+  /* Reset */
   if (r) { clearInterval(tt); tt = null; sec = 1500; return; }
-  if (m) { clearInterval(tt); tt = null; sec = m*60; fm(); $('#tb').textContent = 'Iniciar'; return; }
-  if (tt) { clearInterval(tt); tt = null; $('#tb').textContent = 'Iniciar'; return; }
+
+  /* Definir duração (sem iniciar) */
+  if (m) {
+    clearInterval(tt); tt = null; sec = m * 60;
+    fm(); $('#tb').textContent = 'Iniciar';
+    return;
+  }
+
+  /* Pausar */
+  if (tt) {
+    clearInterval(tt); tt = null;
+    $('#tb').textContent = 'Iniciar';
+    return;
+  }
+
+  /* Iniciar */
   $('#tb').textContent = 'Pausar';
   tt = setInterval(() => {
-    sec--; fm();
-    if (sec <= 0) { clearInterval(tt); tt = null; toast('Sessão concluída! +25 XP'); draw(); }
+    sec--;
+    fm();
+    if (sec <= 0) {
+      clearInterval(tt); tt = null;
+      toast('Sessão concluída! +25 XP');
+      draw();
+    }
   }, 1000);
 }
 
-/* ---------- Chart (só D.chart) ---------- */
-function chart(){
+/* =========================================================
+ * Chart (SVG simples a partir de D.chart)
+ * ========================================================= */
+
+function chart() {
   const data = D.chart || {};
   const p    = data.values || [];
   if (!p.length) return empty('Sem dados de evolução ainda.');
+
   const max  = Math.max(...p, 10);
   const step = 260 / Math.max(p.length - 1, 1);
-  const pts  = p.map((v, i) => `${15 + i*step},${100 - (v/max)*90}`).join(' ');
-  const dots = p.map((v, i) => `<circle cx="${15 + i*step}" cy="${100 - (v/max)*90}" r="4" fill="#5b4bf0"/>`).join('');
+  const pts  = p.map((v, i) => `${15 + i * step},${100 - (v / max) * 90}`).join(' ');
+  const dots = p.map((v, i) =>
+    `<circle cx="${15 + i * step}" cy="${100 - (v / max) * 90}" r="4" fill="#5b4bf0"/>`
+  ).join('');
+
   return `<svg viewBox="0 0 300 110" style="width:100%">
     <polyline fill="none" stroke="#5b4bf0" stroke-width="3" points="${pts}"/>
     ${dots}
@@ -292,28 +377,31 @@ function chart(){
 }
 
 /* =========================================================
-   VIEWS
-   ========================================================= */
+ * VIEWS  (por papel)
+ * ========================================================= */
+
 const VW = {
+  /* ============================================================
+   * STUDENT
+   * ============================================================ */
   student: {
-    home(){
-      const me    = D.me || {};
-      const pend  = mine().filter(a => ['Pendente','Atrasada'].includes(stt(a)));
-      const fb    = (D.subs || []).filter(s => s.n === me.name && s.st === 'corrigida');
+    home() {
+      const me    = D.me       || {};
+      const pend  = mine().filter(a => ['Pendente', 'Atrasada'].includes(stt(a)));
+      const fb    = (D.subs    || []).filter(s => s.n === me.name && s.st === 'corrigida');
       const sched = D.schedule || [];
       const plant = D.plantao  || {};
       const stats = D.stats    || {};
-      const turma = me.turma   || '';
 
       const today = sched.length
         ? sched.map(x => `<div class="row"><b style="width:50px">${x.time}</b><div class="gr">${x.title}</div></div>`).join('')
         : empty('Nenhum compromisso hoje.');
 
       return `<div class="grid g4">
-          ${stat('📝','#eeecff', pend.length, 'Pendentes')}
-          ${stat('📅','#fdecc8', stats.examsWeek ?? 0, 'Provas na semana')}
-          ${stat('💬','#d9f5e6', plant.open ? 'Aberto' : (plant.nextAt || '—'), 'Plantão de ' + (plant.teacher || '—'))}
-          ${stat('✅','#dff3ff', stats.onTimePct ? stats.onTimePct + '%' : '—', 'Entregas no prazo')}
+          ${stat('📝', '#eeecff', pend.length, 'Pendentes')}
+          ${stat('📅', '#fdecc8', stats.examsWeek ?? 0, 'Provas na semana')}
+          ${stat('💬', '#d9f5e6', plant.open ? 'Aberto' : (plant.nextAt || '—'), 'Plantão de ' + (plant.teacher || '—'))}
+          ${stat('✅', '#dff3ff', stats.onTimePct ? stats.onTimePct + '%' : '—', 'Entregas no prazo')}
         </div>
         <div class="grid g2" style="margin-top:14px">
           <div>
@@ -343,24 +431,30 @@ const VW = {
         </div>`;
     },
 
-    salas(){
+    salas() {
       return `<div class="grid g3">${C.map((c, i) =>
         `<div class="course" onclick="go('sala',${i})">
           <div class="h" style="background:${c[2]}"><small>${c[1]}</small><b>${c[0]}</b></div>
           <div class="f">${c[3]}</div>
-        </div>`).join('')}
-      </div>`;
+        </div>`
+      ).join('')}</div>`;
     },
 
-    sala(){
+    sala() {
       const c = C[S.p];
       if (!c) return empty('Sala não encontrada.');
-      const T = ['Mural','Atividades','Materiais','Notas','Pessoas','Discussões'];
-      const me = D.me || {};
-      const acts = mine().filter(x => x.s === c[0]);
-      const subs = (D.subs || []).filter(s => s.n === me.name && s.st === 'corrigida' && (D.acts.find(a => a.id == s.a) || {}).s === c[0]);
-      const mats = (D.materials || []).filter(x => x.subject === c[0]);
+
+      const T      = ['Mural', 'Atividades', 'Materiais', 'Notas', 'Pessoas', 'Discussões'];
+      const me     = D.me || {};
+      const acts   = mine().filter(x => x.s === c[0]);
+      const subs   = (D.subs || []).filter(s =>
+        s.n === me.name &&
+        s.st === 'corrigida' &&
+        (D.acts.find(a => a.id == s.a) || {}).s === c[0]
+      );
+      const mats   = (D.materials || []).filter(x => x.subject === c[0]);
       const people = (D.stu || []).filter(s => s[1] === me.turma);
+
       let b = '';
 
       if (S.tab === 'Mural') {
@@ -369,15 +463,20 @@ const VW = {
           ? feed.map(p => `<div class="row"><div class="gr"><b>${p.n || p.u}</b><small>${p.tx}</small></div></div>`).join('')
           : empty('Nenhum aviso publicado.');
       }
+
       if (S.tab === 'Atividades') {
-        b = acts.length ? acts.map(actRow).join('') : empty('Nenhuma atividade nesta sala ainda.');
+        b = acts.length
+          ? acts.map(actRow).join('')
+          : empty('Nenhuma atividade nesta sala ainda.');
       }
+
       if (S.tab === 'Materiais') {
         b = mats.length
           ? mats.map(x => `<div class="row"><div class="gr">${x.title}<small>${x.kind}</small></div>
               <span class="btn sm" onclick="toast('Abrindo…')">Abrir</span></div>`).join('')
           : empty('Sem materiais.');
       }
+
       if (S.tab === 'Notas') {
         b = subs.length
           ? subs.map(s => `<div class="row">
@@ -386,6 +485,7 @@ const VW = {
             </div>`).join('')
           : empty('Sem notas lançadas.');
       }
+
       if (S.tab === 'Pessoas') {
         b = `<div class="row"><div class="av">${(c[3] || '?')[0]}</div>
               <div class="gr">${c[3] || '—'}<small>Professor(a)</small></div></div>`
@@ -393,6 +493,7 @@ const VW = {
               <div class="gr">${s[0]}<small>Estudante · ${s[1]}</small></div></div>`).join('');
         if (!people.length && !c[3]) b = empty('Sem pessoas vinculadas.');
       }
+
       if (S.tab === 'Discussões') {
         b = `<span class="btn sm" onclick="go('connect')">Abrir no Connect</span>`;
       }
@@ -406,20 +507,25 @@ const VW = {
         </div>`;
     },
 
-    atv(){
-      const T = ['Todas','Pendente','Entregue','Corrigida','Atrasada'];
+    atv() {
+      const T = ['Todas', 'Pendente', 'Entregue', 'Corrigida', 'Atrasada'];
       const l = mine().filter(a => S.f1 === 'Todas' || stt(a) === S.f1);
+
       return `<div class="chk" style="margin-bottom:12px">
-        ${T.map(t => `<span class="btn sm ${S.f1===t?'':'gh'}" onclick="S.f1='${t}';draw()">${t}</span>`).join('')}
+        ${T.map(t =>
+          `<span class="btn sm ${S.f1 === t ? '' : 'gh'}" onclick="S.f1='${t}';draw()">${t}</span>`
+        ).join('')}
       </div>
       <div class="card">${l.length ? l.map(actRow).join('') : empty('Nenhuma atividade nesta situação.')}</div>`;
     },
 
-    atvd(){
-      const a  = (D.acts || []).find(x => x.id == S.p);
+    atvd() {
+      const a = (D.acts || []).find(x => x.id == S.p);
       if (!a) return empty('Atividade não encontrada.');
+
       const s  = sub(a);
       const st = stt(a);
+
       return `<span class="btn sm gh" onclick="go('atv')">← Atividades</span>
         <div class="grid g2" style="margin-top:10px">
           <div class="card">
@@ -438,7 +544,7 @@ const VW = {
               : `<label class="l">Sua resposta</label>
                  <textarea class="fi" id="rs" rows="5" placeholder="Digite sua resposta…">${S.drafts[a.id] || ''}</textarea>
                  <div style="margin:10px 0">
-                   <span class="btn gh sm" onclick="S.drafts[${a.id}]=$('#rs').value;S.att=!S.att;draw()">${S.att?'✓ resposta.pdf anexado':'📎 Anexar arquivo'}</span>
+                   <span class="btn gh sm" onclick="S.drafts[${a.id}]=$('#rs').value;S.att=!S.att;draw()">${S.att ? '✓ resposta.pdf anexado' : '📎 Anexar arquivo'}</span>
                  </div>
                  <span class="btn" onclick="ask(${a.id})">Enviar atividade</span>`}
           </div>
@@ -451,13 +557,15 @@ const VW = {
         </div>`;
     },
 
-    connect: connectS,
+    /* NOTA: `connectS` no original era uma referência quebrada;
+     * `connect` já trata os dois papéis via S.role. */
+    connect,
     agenda,
     lib,
     id: idv,
     perfil,
 
-    com(){
+    com() {
       const rooms = D.studyRooms || [];
       return `<div class="grid g2">
         <div class="card">
@@ -483,15 +591,15 @@ const VW = {
       </div>`;
     },
 
-    prog(){
-      const goals   = D.goals      || [];
-      const subs    = D.bySubject  || [];
-      const chartD  = D.chart      || {};
-      const avg     = chartD.values && chartD.values.length
-        ? (chartD.values.reduce((a,b) => a+b, 0) / chartD.values.length).toFixed(1)
+    prog() {
+      const goals  = D.goals     || [];
+      const subs   = D.bySubject || [];
+      const chartD = D.chart     || {};
+      const avg    = chartD.values && chartD.values.length
+        ? (chartD.values.reduce((a, b) => a + b, 0) / chartD.values.length).toFixed(1)
         : '—';
-      const delta   = chartD.values && chartD.values.length > 1
-        ? (chartD.values[chartD.values.length-1] - chartD.values[0]).toFixed(1)
+      const delta  = chartD.values && chartD.values.length > 1
+        ? (chartD.values[chartD.values.length - 1] - chartD.values[0]).toFixed(1)
         : '—';
 
       return `<div class="grid g2">
@@ -519,18 +627,22 @@ const VW = {
             </div>`).join('')
           : empty('Sem dados por disciplina.')}
       </div>`;
-    }
+    },
   },
 
+  /* ============================================================
+   * TEACHER
+   * ============================================================ */
   teacher: {
-    home(){
-      const pend = (D.subs || []).filter(s => s.st === 'entregue').length;
+    home() {
+      const pend  = (D.subs || []).filter(s => s.st === 'entregue').length;
       const stats = D.stats || {};
+
       return `<div class="grid g4">
-          ${stat('🏫','#eeecff', stats.classes     ?? (D.turmas || []).length, 'Turmas')}
-          ${stat('🎓','#dff3ff', stats.students    ?? (D.stu   || []).length, 'Estudantes')}
-          ${stat('📥','#fdecc8', pend, 'Para corrigir')}
-          ${stat('❓','#d9f5e6', (D.q || []).filter(q => !q.r).length, 'Dúvidas na fila')}
+          ${stat('🏫', '#eeecff', stats.classes     ?? (D.turmas || []).length, 'Turmas')}
+          ${stat('🎓', '#dff3ff', stats.students    ?? (D.stu    || []).length, 'Estudantes')}
+          ${stat('📥', '#fdecc8', pend, 'Para corrigir')}
+          ${stat('❓', '#d9f5e6', (D.q || []).filter(q => !q.r).length, 'Dúvidas na fila')}
         </div>
         <div class="card" style="margin-top:14px">
           <h3>Ações rápidas</h3>
@@ -552,7 +664,7 @@ const VW = {
         </div>`;
     },
 
-    salas(){
+    salas() {
       const turmas = D.turmas || [];
       return `<div class="grid g3">
         ${turmas.length
@@ -568,7 +680,7 @@ const VW = {
       </div>`;
     },
 
-    criar(){
+    criar() {
       const d = S.drafts.n || {};
       return `<div class="grid g2">
         <div class="card">
@@ -584,7 +696,12 @@ const VW = {
           <textarea class="fi" id="ds" rows="3">${d.d || ''}</textarea>
           <div class="grid g11">
             <div><label class="l">Tipo</label>
-              <select class="fi" id="ty"><option>Exercícios</option><option>Redação</option><option>Prova</option><option>Projeto</option></select></div>
+              <select class="fi" id="ty">
+                <option>Exercícios</option>
+                <option>Redação</option>
+                <option>Prova</option>
+                <option>Projeto</option>
+              </select></div>
             <div><label class="l">Pontuação</label>
               <input class="fi" id="pt" type="number" value="${d.pts || 10}"></div>
             <div><label class="l">Publicação</label>
@@ -596,7 +713,9 @@ const VW = {
           <span class="btn sm gh" onclick="toast('enunciado.pdf anexado')">📎 Anexar arquivo</span>
           <label class="l">Turmas</label>
           <div class="chk">
-            ${(D.turmas || []).map(t => `<label><input type="checkbox" name="tm" value="${t.name}">${t.name}</label>`).join('') || '—'}
+            ${(D.turmas || []).map(t =>
+              `<label><input type="checkbox" name="tm" value="${t.name}">${t.name}</label>`
+            ).join('') || '—'}
           </div>
           <br>
           <span class="btn gh" onclick="prev()">Pré-visualizar</span>
@@ -613,19 +732,25 @@ const VW = {
       </div>`;
     },
 
-    corr(){
-      const l = (D.subs || []).filter(s => (S.f1 === 'Todas' || s.c === S.f1) && (S.f2 === 'Todas' || s.st === S.f2));
-      const x = (D.subs || []).find(s => s.id == S.sel);
+    corr() {
+      const l = (D.subs || []).filter(s =>
+        (S.f1 === 'Todas' || s.c === S.f1) &&
+        (S.f2 === 'Todas' || s.st === S.f2)
+      );
+      const x      = (D.subs || []).find(s => s.id == S.sel);
       const turmas = ['Todas', ...((D.turmas || []).map(t => t.name))];
+
       return `<div class="grid g2">
         <div class="card">
           <h3>Entregas</h3>
           <div style="display:flex;gap:8px;margin-bottom:10px">
             <select class="sel" onchange="S.f1=this.value;draw()">
-              ${turmas.map(o => `<option ${o===S.f1?'selected':''}>${o}</option>`).join('')}
+              ${turmas.map(o => `<option ${o === S.f1 ? 'selected' : ''}>${o}</option>`).join('')}
             </select>
             <select class="sel" onchange="S.f2=this.value;draw()">
-              ${['Todas','entregue','corrigida'].map(o => `<option ${o===S.f2?'selected':''}>${o}</option>`).join('')}
+              ${['Todas', 'entregue', 'corrigida'].map(o =>
+                `<option ${o === S.f2 ? 'selected' : ''}>${o}</option>`
+              ).join('')}
             </select>
           </div>
           ${l.length
@@ -647,9 +772,10 @@ const VW = {
                ${x.st === 'corrigida'
                  ? `<h3 style="margin-top:12px">Nota ${x.g}/10</h3><p>${x.fb || ''}</p>`
                  : `<h3 style="margin-top:12px">Rubrica</h3>
-                    ${[['Correção',4],['Raciocínio',3],['Apresentação',3]].map(r =>
+                    ${[['Correção', 4], ['Raciocínio', 3], ['Apresentação', 3]].map(r =>
                       `<label class="l">${r[0]} (0–${r[1]})</label>
-                       <input class="fi rb" type="number" min="0" max="${r[1]}" value="${r[1]-1}" oninput="tot()">`).join('')}
+                       <input class="fi rb" type="number" min="0" max="${r[1]}" value="${r[1] - 1}" oninput="tot()">`
+                    ).join('')}
                     <b id="tt" style="display:block;margin:10px 0">Total: 7/10</b>
                     <label class="l">Feedback</label>
                     <textarea class="fi" id="fb" rows="3" placeholder="Comentário ao estudante…"></textarea><br>
@@ -668,7 +794,7 @@ const VW = {
     connect,
     agenda,
 
-    acomp(){
+    acomp() {
       const diff = D.difficulties || [];
       return `<div class="card scroll">
         <h3>Dificuldades identificadas</h3>
@@ -681,31 +807,37 @@ const VW = {
           : empty('Nenhuma dificuldade identificada ainda.')}
         <p class="sub">Indicadores de apoio pedagógico, sem ranking de estudantes.</p>
       </div>`;
-    }
+    },
   },
 
+  /* ============================================================
+   * INSTITUTION
+   * ============================================================ */
   inst: {
-    home(){
-      const s = D.stats || {};
+    home() {
+      const s     = D.stats || {};
       const usage = D.usage || [];
+
       return `<div class="grid g4">
-          ${stat('🎓','#eeecff', s.students ?? '—', 'Estudantes')}
-          ${stat('👩‍🏫','#dff3ff', s.teachers ?? '—', 'Professores')}
-          ${stat('🏫','#d9f5e6', s.classes  ?? '—', 'Turmas')}
-          ${stat('📝','#fdecc8', s.activities ?? (D.acts || []).length, 'Atividades publicadas')}
+          ${stat('🎓', '#eeecff', s.students   ?? '—', 'Estudantes')}
+          ${stat('👩‍🏫', '#dff3ff', s.teachers   ?? '—', 'Professores')}
+          ${stat('🏫', '#d9f5e6', s.classes    ?? '—', 'Turmas')}
+          ${stat('📝', '#fdecc8', s.activities ?? (D.acts || []).length, 'Atividades publicadas')}
         </div>
         <div class="card" style="margin-top:14px">
           <h3>Uso da plataforma</h3>
           ${usage.length
             ? `<div class="bars">${usage.map(x =>
-                `<div style="height:${x.pct*1.4}px"><span>${x.pct}%</span><em>${x.day}</em></div>`).join('')}</div>`
+                `<div style="height:${x.pct * 1.4}px"><span>${x.pct}%</span><em>${x.day}</em></div>`
+              ).join('')}</div>`
             : empty('Sem dados de uso.')}
         </div>`;
     },
 
-    pessoas(){
-      const q = (S.lib || '').toLowerCase();
+    pessoas() {
+      const q   = (S.lib || '').toLowerCase();
       const stu = (D.stu || []).filter(s => s[0].toLowerCase().includes(q));
+
       return `<div class="grid g11">
         <div class="card">
           <h3>Estudantes <span class="btn sm lm" onclick="toast('Importação registrada ✅')">Importar CSV</span></h3>
@@ -715,7 +847,7 @@ const VW = {
             ${stu.length
               ? stu.map(s => `<tr class="click" onclick="stud(${D.stu.indexOf(s)})">
                   <td>${s[0]}</td><td>${s[1]}</td></tr>`).join('')
-              : `<tr><td colspan=2>${empty('Nenhum estudante encontrado.')}</td></tr>`}
+              : `<tr><td colspan="2">${empty('Nenhum estudante encontrado.')}</td></tr>`}
           </table>
         </div>
         <div class="card">
@@ -723,13 +855,13 @@ const VW = {
           <table><tr><th>Nome</th><th>Disciplina</th><th>Turmas</th></tr>
             ${(D.tea || []).length
               ? D.tea.map(t => `<tr><td>${t[0]}</td><td>${t[1]}</td><td>${t[2]}</td></tr>`).join('')
-              : `<tr><td colspan=3>${empty('Nenhum professor cadastrado.')}</td></tr>`}
+              : `<tr><td colspan="3">${empty('Nenhum professor cadastrado.')}</td></tr>`}
           </table>
         </div>
       </div>`;
     },
 
-    turmas(){
+    turmas() {
       const turmas = D.turmas || [];
       return `<div class="grid g3">
         ${turmas.length
@@ -747,14 +879,15 @@ const VW = {
     resp,
     audit,
 
-    rel(){
-      const s = D.stats || {};
+    rel() {
+      const s    = D.stats         || {};
       const part = D.participation || [];
+
       return `<div class="grid g4">
-          ${stat('📈','#eeecff', s.weeklyUsage ?? '—', 'Uso semanal')}
-          ${stat('📥','#d9f5e6', s.onTimePct ?? '—', 'Entregas no prazo')}
-          ${stat('📝','#fdecc8', s.activities ?? '—', 'Atividades')}
-          ${stat('💬','#dff3ff', s.messages ?? '—', 'Mensagens/sem.')}
+          ${stat('📈', '#eeecff', s.weeklyUsage ?? '—', 'Uso semanal')}
+          ${stat('📥', '#d9f5e6', s.onTimePct    ?? '—', 'Entregas no prazo')}
+          ${stat('📝', '#fdecc8', s.activities   ?? '—', 'Atividades')}
+          ${stat('💬', '#dff3ff', s.messages     ?? '—', 'Mensagens/sem.')}
         </div>
         <div class="card" style="margin-top:14px">
           <h3>Participação por turma</h3>
@@ -767,28 +900,35 @@ const VW = {
             : empty('Sem dados de participação.')}
           <p class="sub">Relatórios agregados por turma. Dados individuais não são comparados.</p>
         </div>`;
-    }
+    },
   },
 
+  /* ============================================================
+   * ADMIN
+   * ============================================================ */
   admin: {
-    home(){
-      const s = D.stats || {};
+    home() {
+      const s     = D.stats || {};
       const plans = { Pro: 0, Básico: 0, Trial: 0 };
-      (D.ins || []).forEach(i => { if (plans[i[1]] != null) plans[i[1]]++; });
+      (D.ins || []).forEach(i => {
+        if (plans[i[1]] != null) plans[i[1]]++;
+      });
+
       return `<div class="grid g4">
-          ${stat('🏢','#eeecff', (D.ins || []).length, 'Instituições')}
-          ${stat('🎓','#dff3ff', s.students ?? '—', 'Estudantes')}
-          ${stat('✅','#d9f5e6', (D.ins || []).filter(i => i[2] === 'Ativa').length, 'Ativas')}
-          ${stat('🛟','#fdecc8', (D.tickets || []).filter(t => t.status !== 'Resolvido').length, 'Chamados abertos')}
+          ${stat('🏢', '#eeecff', (D.ins || []).length, 'Instituições')}
+          ${stat('🎓', '#dff3ff', s.students ?? '—', 'Estudantes')}
+          ${stat('✅', '#d9f5e6', (D.ins || []).filter(i => i[2] === 'Ativa').length, 'Ativas')}
+          ${stat('🛟', '#fdecc8', (D.tickets || []).filter(t => t.status !== 'Resolvido').length, 'Chamados abertos')}
         </div>
         <div class="card" style="margin-top:14px">
           <h3>Planos</h3>
           ${Object.entries(plans).map(([p, n]) =>
-            `<div class="row"><div class="gr">${p}</div><b>${n}</b></div>`).join('')}
+            `<div class="row"><div class="gr">${p}</div><b>${n}</b></div>`
+          ).join('')}
         </div>`;
     },
 
-    insts(){
+    insts() {
       return `<div class="card"><h3>Instituições cadastradas</h3>
         <div class="scroll"><table>
           <tr><th>Nome</th><th>Plano</th><th>Situação</th><th>Alunos</th></tr>
@@ -796,15 +936,15 @@ const VW = {
             ? D.ins.map((i, k) => `<tr class="click" onclick="inst(${k})">
                 <td><b>${i[0]}</b></td>
                 <td>${chip('pr', i[1])}</td>
-                <td>${chip(i[2]==='Ativa'?'ok':i[2]==='Suspensa'?'er':'wn', i[2])}</td>
+                <td>${chip(i[2] === 'Ativa' ? 'ok' : i[2] === 'Suspensa' ? 'er' : 'wn', i[2])}</td>
                 <td>${i[3]}</td>
               </tr>`).join('')
-            : `<tr><td colspan=4>${empty('Nenhuma instituição cadastrada.')}</td></tr>`}
+            : `<tr><td colspan="4">${empty('Nenhuma instituição cadastrada.')}</td></tr>`}
         </table></div>
       </div>`;
     },
 
-    novo(){
+    novo() {
       return `<div class="card" style="max-width:560px">
         <h3>Cadastrar instituição</h3>
         <label class="l">Nome</label><input class="fi" id="n1">
@@ -816,7 +956,7 @@ const VW = {
       </div>`;
     },
 
-    sup(){
+    sup() {
       const tickets = D.tickets || [];
       return `<div class="card"><h3>Chamados</h3>
         ${tickets.length
@@ -828,7 +968,7 @@ const VW = {
       </div>`;
     },
 
-    cfg(){
+    cfg() {
       const settings = D.settings || [];
       return `<div class="card"><h3>Configurações globais</h3>
         ${settings.length
@@ -839,6 +979,6 @@ const VW = {
             </div>`).join('')
           : empty('Nenhuma configuração definida.')}
       </div>`;
-    }
-  }
+    },
+  },
 };
