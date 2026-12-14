@@ -119,7 +119,9 @@ function desktopShell(r, title) {
   const online = window.NEWCLASS_AUTH?.isConfigured();
   return `<div class="app">
     <aside>
-      <div class="logo"><div class="lg">N</div><div><b>NEWCLASS</b><small>${S.role=='admin'?'Administração central':'CEMSO · piloto'}</small></div></div>
+      <div class="logo"><div class="lg">N</div><div><b>NEWCLASS</b><small>${S.role=='admin'
+  ? 'Administração central'
+  : ((D.institution && (D.institution.short || D.institution.name)) || 'NEWCLASS')}</small></div></div>
       <nav class="nav">${r.m.map(m => `<button class="${on(m[0])?'on':''}" onclick="go('${m[0]}')"><span>${m[1]}</span>${m[2]}</button>`).join('')}</nav>
       <div class="foot"><a href="#" onclick="doSignOut();return false">Sair</a></div>
     </aside>
