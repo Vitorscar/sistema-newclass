@@ -82,3 +82,8 @@
 .pm-msg:empty{display:none}
 
 @media(max-width:560px){.tt-cover{min-height:0;max-height:none}.tt-head{padding-left:14px;padding-right:14px}.tt-avatar{width:92px;height:92px;margin-top:-42px;font-size:38px}.tt-videos{gap:5px}.tt-video{padding:8px}.tt-interactions{gap:7px;font-size:12px}.tt-lower{grid-template-columns:1fr}.tt-plus{right:14px;bottom:84px}.tt-menu{bottom:158px}.pm-modal-body{max-height:58vh}}
+
+/* ---------- Estados de salvamento ---------- */
+.tt-cover-edit svg{pointer-events:none}
+.pm-area.is-saving{opacity:.65;pointer-events:none}
+.btn[disabled],button.btn:disabled{opacity:.5;cursor:not-allowed}
